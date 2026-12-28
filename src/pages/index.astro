@@ -55,6 +55,17 @@ function blobPath(seed: number, phase = 0, aspect = 1) {
   }
   return path + ' Z';
 }
+function previewPath(aspect: number) {
+  const y = (value: number) => Math.round(value / aspect * 100) / 100;
+  return `M 30 ${y(6)} C 115 ${y(2)} 285 ${y(9)} 370 ${y(6)}
+    C 388 ${y(6)} 395 ${y(15)} 394 ${y(36)}
+    C 390 ${y(120)} 398 ${y(280)} 394 ${y(365)}
+    C 394 ${y(387)} 383 ${y(395)} 362 ${y(394)}
+    C 270 ${y(391)} 120 ${y(398)} 35 ${y(394)}
+    C 13 ${y(394)} 4 ${y(384)} 6 ${y(362)}
+    C 10 ${y(270)} 2 ${y(120)} 6 ${y(35)}
+    C 6 ${y(14)} 15 ${y(6)} 30 ${y(6)} Z`;
+}
 const positions = [
   [1, 2, 27, -9], [35, -2, 24, 8], [70, 2, 28, -5],
   [19, 27, 26, 5], [51, 24, 27, -8], [77, 36, 22, 9],
@@ -98,7 +109,7 @@ const positions = [
                     <svg viewBox={`0 0 400 ${svgHeight}`} role="img" aria-label={image.alt}>
                       <defs>
                         <clipPath id={`blob-${index}`} clipPathUnits="userSpaceOnUse">
-                          <path d={shapes[0]} data-morphs={JSON.stringify(shapes)} />
+                          <path d={shapes[0]} data-morphs={JSON.stringify(shapes)} data-preview={previewPath(aspect)} />
                         </clipPath>
                         <filter id={`water-${index}`} x="0" y="0" width="400" height={svgHeight} filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
                           <feImage class="water-map" x="0" y="0" width="400" height={svgHeight} preserveAspectRatio="none" result="wave" />
@@ -249,11 +260,12 @@ const positions = [
         const outline = svg.querySelector<SVGPathElement>('clipPath path')!;
         const ripple = createWaterRipple(svg, shapeMotion.get(outline)!, {
           canRun: () => enabled && !reducedMotion.matches && !document.hidden && !previewing,
+          canPreview: () => !document.hidden && !previewing,
           onStart: stop => { stopRipples(); rippleStops.add(stop); },
           onStop: stop => rippleStops.delete(stop),
         });
         island.addEventListener('pointerenter', event => {
-          if (event.pointerType !== 'touch') ripple.pulse(event);
+          if (event.pointerType !== 'touch') ripple.reveal(event);
         });
         island.addEventListener('pointermove', event => {
           if (event.pointerType !== 'touch') ripple.pulse(event);
@@ -263,8 +275,9 @@ const positions = [
           if (event.pointerType === 'touch') ripple.pulse(event);
         });
         island.addEventListener('focus', () => {
-          if (island.matches(':focus-visible')) ripple.pulse();
+          if (island.matches(':focus-visible')) ripple.reveal();
         });
+        island.addEventListener('blur', () => ripple.stop());
       });
 
       const dialog = document.querySelector('dialog')!;

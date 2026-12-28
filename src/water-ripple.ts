@@ -2,11 +2,14 @@ import { gsap } from 'gsap';
 
 interface Options {
   canRun: () => boolean;
+  canPreview: () => boolean;
   onStart: (stop: (immediate?: boolean) => void) => void;
   onStop: (stop: (immediate?: boolean) => void) => void;
 }
 
 interface Wave {
+  x: number;
+  y: number;
   born: number;
   radius: number;
   distance: Float32Array;
@@ -21,6 +24,8 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
   const displacementFilter = svg.querySelector<SVGFEDisplacementMapElement>('feDisplacementMap')!;
   const displacementScale = displacementFilter.getAttribute('scale')!;
   const box = svg.viewBox.baseVal;
+  const previewPath = outline.dataset.preview!;
+  const contourDriver = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   const lifetime = 1100;
   const interval = 150;
   let canvas: HTMLCanvasElement;
@@ -32,6 +37,8 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
   let previous: { x: number; y: number } | undefined;
   let restingPath = '';
   let running = false;
+  let revealed = false;
+  let revealMotion: gsap.core.Tween | undefined;
   let settling: gsap.core.Timeline | undefined;
   let lastEmission = -Infinity;
   let lastFrame = -Infinity;
@@ -48,6 +55,8 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
   const stop = (immediate = false) => {
     if (!running && !settling) return;
     if (settling && !immediate) return;
+    revealed = false;
+    revealMotion?.kill();
     running = false;
     gsap.ticker.remove(render);
     waves = [];
@@ -72,6 +81,8 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
   const emit = (point: { x: number; y: number }, now: number) => {
     const count = canvas.width * canvas.height;
     const wave: Wave = {
+      x: point.x,
+      y: point.y,
       born: now,
       radius: Math.hypot(Math.max(point.x, box.width - point.x), Math.max(point.y, box.height - point.y)),
       distance: new Float32Array(count + edge.length),
@@ -104,28 +115,45 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
       if (!previous || Math.hypot(pending.x - previous.x, pending.y - previous.y) >= 8) emit(pending, now);
       pending = undefined;
     }
-    if (!waves.length) { stop(); return; }
+    if (!waves.length) {
+      if (!revealed) { stop(); return; }
+      outline.setAttribute('d', contourDriver.getAttribute('d')!);
+      surface.removeAttribute('filter');
+      if (!revealMotion?.isActive()) gsap.ticker.remove(render);
+      return;
+    }
     const frames = waves.map(wave => {
       const progress = (now - wave.born) / lifetime;
       return { wave, front: progress * (wave.radius + 100), strength: Math.sin(Math.PI * progress) * .65 };
     });
-    const displacement = (index: number) => {
+    const displacement = (index: number, point?: { x: number; y: number }) => {
       let x = 0, y = 0;
       for (const { wave, front, strength } of frames) {
-        const offset = wave.distance[index] - front;
+        const dx = point ? point.x - wave.x : 0;
+        const dy = point ? point.y - wave.y : 0;
+        const distance = point ? Math.hypot(dx, dy) : wave.distance[index];
+        const offset = distance - front;
         const amount = Math.sin(offset / 11) * Math.exp(-offset * offset / (2 * 42 * 42)) * strength;
-        x += wave.dx[index] * amount;
-        y += wave.dy[index] * amount;
+        x += (point ? dx / (distance || 1) : wave.dx[index]) * amount;
+        y += (point ? dy / (distance || 1) : wave.dy[index]) * amount;
       }
       // Overlapping waves never amplify the outline beyond the softer limit.
       return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
     };
     const count = canvas.width * canvas.height;
+    if (revealed) {
+      const length = contourDriver.getTotalLength();
+      edge = Array.from({ length: 64 }, (_, index) => {
+        const point = contourDriver.getPointAtLength(index / 64 * length);
+        return { x: point.x, y: point.y };
+      });
+    }
     const contourPoints = edge.map((point, index) => {
-      const delta = displacement(count + index);
+      const delta = displacement(count + index, point);
+      const amount = revealed ? 3 : 11;
       return {
-        x: Math.max(4, Math.min(box.width - 4, point.x + delta.x * 11)),
-        y: Math.max(4, Math.min(box.height - 4, point.y + delta.y * 11)),
+        x: Math.max(4, Math.min(box.width - 4, point.x + delta.x * amount)),
+        y: Math.max(4, Math.min(box.height - 4, point.y + delta.y * amount)),
       };
     });
     const first = contourPoints[0], last = contourPoints[contourPoints.length - 1];
@@ -172,6 +200,13 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
       morph.pause();
       // Re-entry starts from the current shape while retaining the original idle target.
       if (!wasSettling) restingPath = outline.getAttribute('d')!;
+      contourDriver.setAttribute('d', outline.getAttribute('d')!);
+      if (revealed) {
+        revealMotion = gsap.to(contourDriver, {
+          morphSVG: { shape: previewPath, shapeIndex: 0 },
+          duration: .7, ease: 'power2.out',
+        });
+      }
       displacementFilter.setAttribute('scale', displacementScale);
       const length = outline.getTotalLength();
       edge = Array.from({ length: 64 }, (_, index) => {
@@ -184,7 +219,24 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
     }
     // Coalesce raw pointer events; the renderer emits from the latest position.
     pending = { x, y };
+    gsap.ticker.add(render);
     render();
   };
-  return { pulse, stop };
+  const reveal = (event?: PointerEvent) => {
+    if (!options.canPreview()) return;
+    revealed = true;
+    if (!options.canRun()) {
+      const wasSettling = Boolean(settling);
+      settling?.kill();
+      settling = undefined;
+      options.onStart(stop);
+      morph.pause();
+      if (!running && !wasSettling) restingPath = outline.getAttribute('d')!;
+      running = true;
+      outline.setAttribute('d', previewPath);
+      return;
+    }
+    pulse(event);
+  };
+  return { pulse, reveal, stop };
 }
