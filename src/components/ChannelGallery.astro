@@ -5,10 +5,12 @@ interface Props {
   channelSlug: string;
   channelTitle: string;
   channelUrl: string;
+  sourceTitle?: string;
   isHome?: boolean;
 }
 
 const { channelSlug, channelTitle, channelUrl, isHome = false } = Astro.props;
+const sourceTitle = Astro.props.sourceTitle ?? channelTitle;
 
 let blocks = [];
 let unavailable = false;
@@ -32,10 +34,11 @@ try {
     <main>
       <header>
         <h1>{isHome ? 'alisa.wtf' : channelTitle}</h1>
-        <a href={channelUrl}>{channelTitle} on Are.na ↗</a>
+        <a href={channelUrl}>{sourceTitle} on Are.na ↗</a>
       </header>
       <nav aria-label="Channels">
         <a href="/">Home</a>
+        <a href="/stuff-ive-read/" aria-current={Astro.url.pathname === '/stuff-ive-read/' ? 'page' : undefined}>Stuff I’ve Read</a>
         <a href="/a-portal-to-the-garden/" aria-current={channelSlug === 'a-portal-to-the-garden' ? 'page' : undefined}>A Portal to the Garden</a>
         <a href="/metaphors-and-technology/" aria-current={channelSlug === 'metaphors-and-technology' ? 'page' : undefined}>Metaphors and Technology</a>
         <a href="/perspectives-on-design/" aria-current={channelSlug === 'perspectives-on-design' ? 'page' : undefined}>Perspectives on Design</a>
