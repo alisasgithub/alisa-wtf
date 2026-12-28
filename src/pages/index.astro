@@ -154,26 +154,38 @@ const positions = [
           field.dataset.arranged = '';
           const compact = matchMedia('(max-width: 800px)').matches;
           const fieldWidth = field.clientWidth;
-          const placed: { left: number; right: number; bottom: number }[] = [];
+          const placed: { left: number; right: number; bottom: number; insetX: number; insetY: number }[] = [];
           items.forEach((item, index) => {
             const styles = getComputedStyle(item);
             const width = fieldWidth * (compact ? .46 : parseFloat(styles.getPropertyValue('--size')) / 100);
-            const desiredLeft = fieldWidth * (compact ? index % 2 * .52 : parseFloat(styles.getPropertyValue('--x')) / 100);
+            const desiredLeft = compact
+              ? (fieldWidth - width * 2 - 6) / 2 + index % 2 * (width + 6)
+              : fieldWidth * parseFloat(styles.getPropertyValue('--x')) / 100;
             const height = width / Number(styles.getPropertyValue('--aspect'));
-            const padding = compact ? 34 : 20;
+            const padding = 6;
+            // Let the empty edges of the SVG canvases nest a little closer together.
+            const insetX = width * .02;
+            const insetY = height * .02;
             const maxLeft = fieldWidth - width - 8;
             // Look for a nearby opening instead of keeping each island in a fixed slot.
             const candidates = compact
               ? [Math.max(8, Math.min(desiredLeft, maxLeft))]
-              : Array.from({ length: 33 }, (_, step) => 8 + (maxLeft - 8) * step / 32);
+              : [...new Set([
+                  desiredLeft,
+                  ...Array.from({ length: 65 }, (_, step) => 8 + (maxLeft - 8) * step / 64),
+                  ...placed.flatMap(rect => [
+                    rect.right - rect.insetX - insetX + padding,
+                    rect.left + rect.insetX + insetX - width - padding,
+                  ]),
+                ].map(left => Math.max(8, Math.min(left, maxLeft))))];
             const spots = candidates.map(left => {
-              const previous = placed.filter(rect => left < rect.right + 8 && left + width > rect.left - 8);
-              const top = previous.length ? Math.max(...previous.map(rect => rect.bottom)) + padding : 0;
-              return { left, top, score: top + Math.abs(left - desiredLeft) * .08 };
+              const previous = placed.filter(rect => left + insetX < rect.right - rect.insetX + padding && left + width - insetX > rect.left + rect.insetX - padding);
+              const top = previous.length ? Math.max(0, ...previous.map(rect => rect.bottom - rect.insetY + padding - insetY)) : 0;
+              return { left, top, score: top + Math.abs(left - desiredLeft) * .03 };
             });
             const { left, top } = spots.reduce((best, spot) => spot.score < best.score ? spot : best);
             Object.assign(item.style, { width: `${width}px`, left: `${left}px`, top: `${top}px` });
-            placed.push({ left, right: left + width, bottom: top + height });
+            placed.push({ left, right: left + width, bottom: top + height, insetX, insetY });
           });
           field.style.height = `${Math.max(0, ...placed.map(rect => rect.bottom)) + 40}px`;
         };
