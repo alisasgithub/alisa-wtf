@@ -1,4 +1,5 @@
-export const channelSlug = 'cool-images-fc4nbm6hxz8';
+export const channelSlug = 'a-portal-to-the-garden';
+export const channelTitle = 'A Portal to the Garden';
 export const channelUrl = 'https://www.are.na/alisa/' + channelSlug;
 
 function webUrl(value) {
@@ -11,19 +12,27 @@ function webUrl(value) {
   }
 }
 
-export async function getBlocks() {
-  const response = await fetch(
-    'https://api.are.na/v3/channels/' + channelSlug + '/contents?per=48&sort=position_asc',
-    { signal: AbortSignal.timeout(10000) },
-  );
-  if (!response.ok) throw new Error('Are.na returned HTTP ' + response.status);
-  const { data } = await response.json();
-  return data.flatMap((block) => {
-    if (block.base_type !== 'Block' || ['processing', 'failed'].includes(block.state)) return [];
+export async function getBlocks(slug = channelSlug) {
+  const contents = [];
+  let page = 1;
+  do {
+    const response = await fetch(
+      'https://api.are.na/v3/channels/' + encodeURIComponent(slug) + '/contents?per=48&sort=position_desc&page=' + page,
+      { signal: AbortSignal.timeout(10000) },
+    );
+    if (!response.ok) throw new Error('Are.na returned HTTP ' + response.status);
+    const { data, meta } = await response.json();
+    contents.push(...data);
+    page = meta?.next_page;
+  } while (page);
+  return contents.flatMap((block) => {
+    if (!['Block', 'Channel'].includes(block.base_type ?? block.type) || ['processing', 'failed'].includes(block.state)) return [];
     const image = block.image;
     const thumbnail = webUrl(image?.medium?.src ?? image?.medium?.url ?? image?.src);
     const fullImage = webUrl(image?.large?.src ?? image?.large?.url ?? image?.src) ?? thumbnail;
-    const arenaUrl = 'https://www.are.na/block/' + block.id;
+    const arenaUrl = block.type === 'Channel'
+      ? 'https://www.are.na/' + encodeURIComponent(block.owner?.slug ?? 'channel') + '/' + encodeURIComponent(block.slug)
+      : 'https://www.are.na/block/' + block.id;
     const source = webUrl(block.source?.url);
     return [{
       type: block.type,
@@ -36,7 +45,7 @@ export async function getBlocks() {
       fullImage,
       arenaUrl,
       href: source ?? arenaUrl,
-      domain: source ? new URL(source).hostname.replace(/^www\./, '') : 'are.na',
+      domain: source ? new URL(source).hostname.replace(/^www\./, '') : (block.type === 'Channel' ? 'Are.na channel' : 'are.na'),
     }];
   });
 }
