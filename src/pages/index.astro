@@ -153,15 +153,18 @@ const positions = [
         const items = Array.from(field.children) as HTMLElement[];
         const arrange = () => {
           field.dataset.arranged = '';
+          const phone = matchMedia('(max-width: 540px)').matches;
           const compact = matchMedia('(max-width: 800px)').matches;
           const fieldWidth = field.clientWidth;
           const placed: { left: number; right: number; bottom: number; insetX: number; insetY: number }[] = [];
           items.forEach((item, index) => {
             const styles = getComputedStyle(item);
-            const width = fieldWidth * (compact ? .46 : parseFloat(styles.getPropertyValue('--size')) / 100);
-            const desiredLeft = compact
-              ? (fieldWidth - width * 2 - 6) / 2 + index % 2 * (width + 6)
-              : fieldWidth * parseFloat(styles.getPropertyValue('--x')) / 100;
+            const width = fieldWidth * (phone ? 1.08 : compact ? .46 : parseFloat(styles.getPropertyValue('--size')) / 100);
+            const desiredLeft = phone
+              ? fieldWidth * (index % 2 === 0 ? -.2 : .06)
+              : compact
+                ? (fieldWidth - width * 2 - 6) / 2 + index % 2 * (width + 6)
+                : fieldWidth * parseFloat(styles.getPropertyValue('--x')) / 100;
             const height = width / Number(styles.getPropertyValue('--aspect'));
             const padding = 6;
             // Let the empty edges of the SVG canvases nest a little closer together.
@@ -169,9 +172,9 @@ const positions = [
             const insetY = height * .02;
             const maxLeft = fieldWidth - width - 8;
             // Look for a nearby opening instead of keeping each island in a fixed slot.
-            const candidates = compact
-              ? [Math.max(8, Math.min(desiredLeft, maxLeft))]
-              : [...new Set([
+            const candidates = phone ? [desiredLeft] : compact
+                ? [Math.max(8, Math.min(desiredLeft, maxLeft))]
+                : [...new Set([
                   desiredLeft,
                   ...Array.from({ length: 65 }, (_, step) => 8 + (maxLeft - 8) * step / 64),
                   ...placed.flatMap(rect => [
@@ -309,6 +312,7 @@ const positions = [
   :root { font-family: Georgia, 'Times New Roman', serif; color: #30382c; background: #f5f4ec; font-synthesis: none; }
   * { box-sizing: border-box; }
   body { margin: 0; overflow-x: clip; }
+  main { overflow-x: clip; }
   a { color: inherit; text-underline-offset: 4px; }
   button { color: inherit; font: inherit; cursor: pointer; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 25px 32px; font-size: 14px; }
@@ -352,5 +356,8 @@ const positions = [
     .reading-card h2 { font-size: 28px; }
     .reading-card p { font-size: 24px; }
     .text-card p { font-size: 28px; }
+  }
+  @media (max-width: 540px) {
+    .field { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
