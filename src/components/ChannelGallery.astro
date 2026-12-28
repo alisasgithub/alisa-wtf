@@ -6,16 +6,18 @@ interface Props {
   channelTitle: string;
   channelUrl: string;
   sourceTitle?: string;
+  reverseOrder?: boolean;
   isHome?: boolean;
 }
 
-const { channelSlug, channelTitle, channelUrl, isHome = false } = Astro.props;
+const { channelSlug, channelTitle, channelUrl, isHome = false, reverseOrder = false } = Astro.props;
 const sourceTitle = Astro.props.sourceTitle ?? channelTitle;
 
 let blocks = [];
 let unavailable = false;
 try {
   blocks = await getBlocks(channelSlug);
+  if (reverseOrder) blocks.reverse();
 } catch (error) {
   if (import.meta.env.PROD) throw error;
   console.warn(error);
