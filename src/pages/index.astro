@@ -4,6 +4,7 @@ import { getBlocks } from '../arena.mjs';
 const channels = [
   { slug: 'a-portal-to-the-garden', title: 'A Portal to the Garden', href: '/a-portal-to-the-garden/' },
   { slug: 'metaphors-and-technology', title: 'Metaphors and Technology', href: '/metaphors-and-technology/' },
+  { slug: 'perspectives-on-design', title: 'Perspectives on Design', href: '/perspectives-on-design/' },
 ];
 const results = await Promise.allSettled(channels.map(channel => getBlocks(channel.slug)));
 const collections = results.map((result, index) => {
