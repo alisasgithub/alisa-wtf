@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { pushSurrounding, type ExpansionBox } from './expansion-layout';
+import { separateExpanded, pushSurrounding, type ExpansionBox } from './expansion-layout';
 
 /** Recompute from the resting layout each time so closing restores exact positions. */
 export function createExpansionLayout(
@@ -36,10 +36,8 @@ export function createExpansionLayout(
     const boxes: Box[] = visible.map(item => ({
       item, left: item.offsetLeft, top: item.offsetTop,
       width: item.offsetWidth, height: item.offsetHeight, padding: 0, expanded: expanded.has(item),
+      priority: Number(item.style.zIndex) || 0,
     }));
-    const openImages = boxes.filter(box => box.expanded && box.item.querySelector('[data-image]'));
-    const columns = Math.min(3, Math.ceil(Math.sqrt(openImages.length)));
-    const rows = Math.ceil(openImages.length / columns);
     for (const box of boxes.filter(box => expanded.has(box.item))) {
       const link = box.item.querySelector<HTMLAnchorElement>('.island')!;
       const restingWidth = box.width;
@@ -56,31 +54,28 @@ export function createExpansionLayout(
         // Fit the rotated image comfortably in the viewport, centered on its island.
         const sin = Math.abs(Math.sin(angle)), cos = Math.abs(Math.cos(angle));
         const height = Math.min(
-          Math.min(820, fieldWidth * (openImages.length > 1 ? .88 / columns : .78)) / (cos * aspect + sin),
-          innerHeight * .66 / Math.max(1, rows) / (cos + sin * aspect),
+          Math.min(820, fieldWidth * .78) / (cos * aspect + sin),
+          innerHeight * .66 / (cos + sin * aspect),
         );
         box.width = height * aspect;
         box.height = height;
+        box.resizable = true;
         const rotatedHeight = cos * box.height + sin * box.width;
-        const overhang = (rotatedHeight - box.height) / 2 + 12;
+        const overhang = Math.max(0, (rotatedHeight - box.height) / 2) + 12;
+        const sideOverhang = Math.max(0, (cos * box.width + sin * box.height - box.width) / 2) + 8;
+        box.bounds = {
+          left: fieldWidth * .03 + sideOverhang, right: fieldWidth * .97 - sideOverhang,
+          top: Math.max(0, 24 - fieldTop) + overhang, bottom: innerHeight - 24 - fieldTop - overhang,
+        };
         const visibleTop = Math.max(0, 24 - fieldTop) + overhang;
         const visibleBottom = innerHeight - 24 - fieldTop - overhang;
         box.top = Math.max(visibleTop, Math.min(centerY - box.height / 2, visibleBottom - box.height));
       }
       box.left = Math.max(fieldWidth * .05, Math.min(box.left + (restingWidth - box.width) / 2, fieldWidth * .95 - box.width));
-      if (openImages.length > 1 && openImages.includes(box)) {
-        // Share the visible space instead of allowing expanded images to cover each other.
-        const index = openImages.indexOf(box);
-        const cellWidth = fieldWidth / columns;
-        const cellHeight = innerHeight * .72 / rows;
-        const row = Math.floor(index / columns);
-        const rowCount = Math.min(columns, openImages.length - row * columns);
-        box.left = (fieldWidth - rowCount * cellWidth) / 2 + (index % columns + .5) * cellWidth - box.width / 2;
-        box.top = Math.max(0, 36 - fieldTop) + row * cellHeight + (cellHeight - box.height) / 2;
-      }
       // Reserve the rotated footprint, including a little room for the idle drift.
       box.padding = (Math.abs(Math.sin(angle)) * Math.max(box.width, box.height)) / 2 + 18;
     }
+    separateExpanded(boxes, fieldWidth);
     pushSurrounding(boxes, fieldWidth);
     for (const box of boxes) {
       Object.assign(box.item.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
@@ -122,7 +117,7 @@ export function createExpansionLayout(
         const previous = before.get(target)!;
         const destination = { left: target.offsetLeft, top: target.offsetTop, width: target.offsetWidth, height: target.offsetHeight };
         const distance = Math.hypot(previous.left - destination.left, previous.top - destination.top);
-        const neighbor = target !== item && !expanded.has(target);
+        const neighbor = target !== item;
         if (neighbor && distance > .5) {
           // A damped spring starts with resistance, yields, then gently settles.
           const damping = open ? 8 : 7;
