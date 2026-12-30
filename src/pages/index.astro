@@ -122,6 +122,7 @@ const positions = [
           {blocks.map((image, index) => {
             const isImage = image.type === 'Image';
             const isText = image.type === 'Text';
+            const noteTitle = image.title !== 'Text' && image.title !== image.text && 140 >= image.title.length ? image.title : '';
             const [x, y, width, rotation] = positions[index % positions.length];
             const originalAspect = image.width > 0 && image.height > 0 ? image.width / image.height : 1;
             // Very extreme panoramas/screenshots fit within a bounded shape without stretching.
@@ -131,7 +132,7 @@ const positions = [
             const size = isImage ? width * Math.max(.7, Math.min(1.2, Math.sqrt(aspect))) : 28;
             return (
               <li data-channels={[...blockChannels.get(image.arenaUrl)!].join(' ')} style={`--x:${x}%;--y:${y}%;--size:${size}%;--aspect:${aspect};--rotation:${rotation}deg;--row:${Math.floor(index / 2)};--column:${index % 2}`}>
-                <a class:list={['island', { 'reading-island': !isImage }]} href={isImage ? image.fullImage : isText ? image.arenaUrl : image.href} data-image={isImage || undefined} data-text={isText || undefined} data-title={image.title} data-source={image.arenaUrl} target={!isImage && !isText ? '_blank' : undefined} rel={!isImage && !isText ? 'noopener noreferrer' : undefined} aria-label={`Open ${image.title} — ${image.channel.title}${!isImage && !isText ? ' (opens in a new tab)' : ''}`}>
+                <a class:list={['island', { 'reading-island': !isImage }]} href={isImage ? image.fullImage : isText ? image.arenaUrl : image.href} data-full-aspect={isImage ? originalAspect : undefined} data-image={isImage || undefined} data-text={isText || undefined} data-title={image.title} data-source={image.arenaUrl} target={!isImage && !isText ? '_blank' : undefined} rel={!isImage && !isText ? 'noopener noreferrer' : undefined} aria-label={`Open ${image.title} — ${image.channel.title}${!isImage && !isText ? ' (opens in a new tab)' : ''}`}>
                   <div class="drift">
                     <svg viewBox={`0 0 400 ${svgHeight}`} role="img" aria-label={image.alt}>
                       <defs>
@@ -161,9 +162,15 @@ const positions = [
                         </g>
                       </g>
                     </svg>
+                    {(isImage || isText) && <div class="expanded-content" hidden>
+                      {isImage ? <img data-src={image.fullImage} alt={image.alt} /> : <article class="full-note">
+                        <p>{image.text || image.title}</p>
+                        {noteTitle && <small>{noteTitle}</small>}
+                      </article>}
+                    </div>}
                   </div>
                 </a>
-                {isText && <template data-full-text><article class="full-note"><h2>{image.title === 'Text' || image.title.length > 140 ? 'Note' : image.title}</h2><p>{image.text || image.title}</p></article></template>}
+
               </li>
             );
           })}
@@ -174,14 +181,9 @@ const positions = [
         {channels.map(channel => <a href={channel.href}>{channel.title} ↗</a>)}
       </footer>
     </main>
-    <dialog aria-label="Content preview">
-      <button class="close" type="button" aria-label="Close preview">×</button>
-      <img alt="" hidden />
-      <div class="text-preview" hidden></div>
-      <div class="preview-caption"><span></span><a target="_blank" rel="noopener noreferrer">View on Are.na ↗</a></div>
-    </dialog>
     <script>
       import { gsap } from 'gsap';
+      import { createExpansionLayout } from '../inline-expansion';
       import { MorphSVGPlugin } from 'gsap/MorphSVGPlugin';
       import { createWaterRipple } from '../water-ripple';
       gsap.registerPlugin(MorphSVGPlugin);
@@ -189,7 +191,7 @@ const positions = [
       const field = document.querySelector<HTMLElement>('.field');
       if (field) {
         const items = Array.from(field.children) as HTMLElement[];
-        const arrange = () => {
+        const arrangeBase = () => {
           field.dataset.arranged = '';
           const phone = matchMedia('(max-width: 540px)').matches;
           const compact = matchMedia('(max-width: 800px)').matches;
@@ -231,6 +233,25 @@ const positions = [
           });
           field.style.height = `${placed.length ? Math.max(...placed.map(rect => rect.bottom)) + 40 : 0}px`;
         };
+        const arrange = createExpansionLayout(field, items, arrangeBase, (link, open) => {
+          const path = link.querySelector<SVGPathElement>('clipPath path')!;
+          const currentShape = path.getAttribute('d')!;
+          stopRipples(true);
+          path.setAttribute('d', currentShape);
+          const morph = shapeMotion.get(path)!;
+          const drift = driftMotion.get(link)!;
+          expansionMotion.get(path)?.kill();
+          morph.pause();
+          drift.paused(open || !enabled);
+          expansionMotion.set(path, gsap.to(path, {
+            morphSVG: { shape: open ? path.dataset.preview! : JSON.parse(path.dataset.morphs!)[0], shapeIndex: 0 },
+            duration: reducedMotion.matches ? 0 : .8, ease: 'power3.inOut',
+            onComplete: () => { if (!open) morph.resume(); },
+          }));
+        }, () => {
+          filterTransition?.progress(1);
+          filterTransition?.progress(1).kill();
+        });
         arrange();
         const filterGroup = document.querySelector<HTMLElement>('.channel-filters')!;
         const filterButtons = Array.from(filterGroup.querySelectorAll<HTMLButtonElement>('button'));
@@ -306,6 +327,8 @@ const positions = [
       }
 
       const motion = gsap.timeline({ paused: true, smoothChildTiming: true });
+      const expansionMotion = new Map<SVGPathElement, gsap.core.Tween>();
+      const driftMotion = new Map<HTMLElement, gsap.core.Tween>();
       const shapeMotion = new Map<SVGPathElement, gsap.core.Tween>();
       document.querySelectorAll<HTMLElement>('.island').forEach((island, index) => {
         const path = island.querySelector<SVGPathElement>('path')!;
@@ -320,23 +343,24 @@ const positions = [
         });
         motion.add(morph, 0);
         shapeMotion.set(path, morph);
-        motion.fromTo(island.querySelector('.drift'), {
+        const drift = gsap.fromTo(island.querySelector('.drift'), {
           x: -6 - index % 3, y: index % 2 ? -8 : 8, rotation: -2,
         }, {
           x: 6 + index % 3, y: index % 2 ? 8 : -8, rotation: 2,
           duration: 7 + index % 5, repeat: -1, yoyo: true, ease: 'sine.inOut',
-        }, 0);
+        });
+        motion.add(drift, 0);
+        driftMotion.set(island, drift);
       });
       const button = document.querySelector<HTMLButtonElement>('#motion')!;
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
       let enabled = !reducedMotion.matches;
-      let previewing = false;
       const rippleStops = new Set<(immediate?: boolean) => void>();
       const stopRipples = (immediate = false) => {
         rippleStops.forEach(stop => stop(immediate));
       };
       const syncMotion = () => {
-        motion.paused(!enabled || document.hidden || previewing);
+        motion.paused(!enabled || document.hidden);
         if (!enabled || reducedMotion.matches || document.hidden) stopRipples(true);
         button.textContent = enabled ? 'Pause motion' : 'Play motion';
         button.setAttribute('aria-pressed', String(!enabled));
@@ -350,8 +374,8 @@ const positions = [
         const svg = island.querySelector('svg')!;
         const outline = svg.querySelector<SVGPathElement>('clipPath path')!;
         const ripple = createWaterRipple(svg, shapeMotion.get(outline)!, {
-          canRun: () => enabled && !reducedMotion.matches && !document.hidden && !previewing,
-          canPreview: () => !document.hidden && !previewing,
+          canRun: () => enabled && !reducedMotion.matches && !document.hidden && island.getAttribute('aria-expanded') !== 'true' && !expansionMotion.get(outline)?.isActive(),
+          canPreview: () => !document.hidden && island.getAttribute('aria-expanded') !== 'true' && !expansionMotion.get(outline)?.isActive(),
           onStart: stop => { stopRipples(); rippleStops.add(stop); },
           onStop: stop => rippleStops.delete(stop),
         });
@@ -371,42 +395,6 @@ const positions = [
         island.addEventListener('blur', () => ripple.stop());
       });
 
-      const dialog = document.querySelector('dialog')!;
-      const preview = dialog.querySelector('img')!;
-      const textPreview = dialog.querySelector<HTMLElement>('.text-preview')!;
-      const title = dialog.querySelector('.preview-caption span')!;
-      const source = dialog.querySelector('a')!;
-      document.querySelectorAll<HTMLAnchorElement>('[data-image], [data-text]').forEach(link => {
-        link.addEventListener('click', event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          const isText = link.hasAttribute('data-text');
-          preview.hidden = isText;
-          textPreview.hidden = !isText;
-          textPreview.replaceChildren();
-          if (isText) {
-            const template = link.parentElement!.querySelector<HTMLTemplateElement>('[data-full-text]')!;
-            textPreview.append(template.content.cloneNode(true));
-          } else {
-            preview.src = link.href;
-            preview.alt = link.querySelector('svg')?.getAttribute('aria-label') ?? '';
-          }
-          title.textContent = isText ? '' : link.dataset.title ?? '';
-          source.href = link.dataset.source ?? '';
-          dialog.showModal();
-          dialog.scrollTop = 0;
-          previewing = true;
-          syncMotion();
-        });
-      });
-      dialog.querySelector('button')!.addEventListener('click', () => dialog.close());
-      dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
-      dialog.addEventListener('close', () => {
-        preview.removeAttribute('src');
-        textPreview.replaceChildren();
-        previewing = false;
-        syncMotion();
-      });
       syncMotion();
     </script>
   </body>
@@ -449,15 +437,18 @@ const positions = [
   footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px 24px; padding: 30px 24px 40px; font-size: 13px; }
   footer > span:first-child { font-style: italic; color: #656958; }
   .status { text-align: center; margin: 40px 24px; }
-  dialog { width: min(1000px, 94vw); max-height: 94dvh; padding: 18px; border: 0; border-radius: 16px; background: #f5f4ec; color: inherit; }
-  dialog::backdrop { background: rgb(25 31 23 / 85%); }
-  dialog > img { display: block; max-width: 100%; max-height: 72dvh; object-fit: contain; margin: 12px auto; }
-  dialog > img[hidden], .text-preview[hidden] { display: none; }
-  .text-preview { max-width: 680px; margin: 20px auto 40px; padding: 0 16px; }
-  .full-note h2 { font-size: 28px; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
-  .full-note p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 19px; line-height: 1.7; }
-  .close { display: block; margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #e6e7dc; font-size: 25px; }
-  .preview-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 13px; overflow-wrap: anywhere; }
+  .expanded-content { position: absolute; inset: 1.5%; transform: rotate(var(--rotation)); border-radius: 6%; overflow: hidden; opacity: 0; }
+  .expanded-content[hidden] { display: none; }
+  .expanded-content > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .expanded-content:has(.full-note) { background: #e9e5d6; }
+  .full-note { padding: 28px 32px; color: #30382c; }
+  .full-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 19px/1.6 Georgia, serif; }
+  .full-note small { display: block; margin-top: 18px; font: 12px/1.5 Georgia, serif; color: #656958; }
+  .note-measure { position: absolute; left: -10000px; top: 0; visibility: hidden; }
+  .field > li.is-expanded { z-index: 2; }
+  .is-expanded .island svg { overflow: visible; }
+  .island:has(.expanded-content) { cursor: zoom-in; }
+  .is-expanded .island { cursor: zoom-out; }
   @media (max-width: 800px) {
     header { padding: 20px; flex-wrap: wrap; gap: 12px 20px; }
     .home { order: 0; }
