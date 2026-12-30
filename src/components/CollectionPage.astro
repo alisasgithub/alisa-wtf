@@ -198,6 +198,7 @@ const positions = [
       import { createExpansionLayout } from '../inline-expansion';
       import { MorphSVGPlugin } from 'gsap/MorphSVGPlugin';
       import { createWaterRipple } from '../water-ripple';
+      import { bindRipplePointers, bindScrollMotion } from '../blob-interactions';
       gsap.registerPlugin(MorphSVGPlugin);
 
       let viewMode = 'blobs';
@@ -389,7 +390,13 @@ const positions = [
             if (viewMode === 'blobs' && !field.hidden) arrange();
           }
         }).observe(field);
-        if (field.hasAttribute('data-overview')) window.addEventListener('resize', () => arrange());
+        if (field.hasAttribute('data-overview')) {
+          let previousHeight = field.parentElement!.clientHeight;
+          window.addEventListener('resize', () => {
+            const height = field.parentElement!.clientHeight;
+            if (height !== previousHeight) { previousHeight = height; arrange(); }
+          });
+        }
       }
 
       const motion = gsap.timeline({ paused: true, smoothChildTiming: true });
@@ -420,36 +427,35 @@ const positions = [
       });
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
       let enabled = !reducedMotion.matches;
+      let scrolling = false;
+      const hoverPointer = matchMedia('(hover: hover) and (pointer: fine)');
       const rippleStops = new Set<(immediate?: boolean) => void>();
       const stopRipples = (immediate = false) => {
         rippleStops.forEach(stop => stop(immediate));
       };
       const syncMotion = () => {
-        motion.paused(!enabled || document.hidden || viewMode === 'tiles');
+        motion.paused(!enabled || document.hidden || scrolling || viewMode === 'tiles');
         if (!enabled || reducedMotion.matches || document.hidden) stopRipples(true);
       };
       reducedMotion.addEventListener('change', () => { enabled = !reducedMotion.matches; syncMotion(); });
       document.addEventListener('visibilitychange', syncMotion);
+      bindScrollMotion(window, busy => {
+        scrolling = busy;
+        // Existing desktop waves settle naturally; touch gestures never start one.
+        if (busy) stopRipples();
+        syncMotion();
+      });
 
       document.querySelectorAll<HTMLElement>('.island').forEach(island => {
         const svg = island.querySelector('svg')!;
         const outline = svg.querySelector<SVGPathElement>('clipPath path')!;
         const ripple = createWaterRipple(svg, shapeMotion.get(outline)!, {
-          canRun: () => enabled && !reducedMotion.matches && !document.hidden && island.getAttribute('aria-expanded') !== 'true' && !expansionMotion.get(outline)?.isActive(),
-          canPreview: () => !document.hidden && island.getAttribute('aria-expanded') !== 'true' && !expansionMotion.get(outline)?.isActive(),
+          canRun: () => enabled && hoverPointer.matches && !reducedMotion.matches && !document.hidden && island.getAttribute('aria-expanded') !== 'true' && !expansionMotion.get(outline)?.isActive(),
+          canPreview: () => !scrolling && !document.hidden && island.getAttribute('aria-expanded') !== 'true' && !expansionMotion.get(outline)?.isActive(),
           onStart: stop => { stopRipples(); rippleStops.add(stop); },
           onStop: stop => rippleStops.delete(stop),
         });
-        island.addEventListener('pointerenter', event => {
-          if (event.pointerType !== 'touch') ripple.reveal(event);
-        });
-        island.addEventListener('pointermove', event => {
-          if (event.pointerType !== 'touch') ripple.pulse(event);
-        });
-        island.addEventListener('pointerleave', () => ripple.stop());
-        island.addEventListener('pointerdown', event => {
-          if (event.pointerType === 'touch') ripple.pulse(event);
-        });
+        bindRipplePointers(island, ripple, () => hoverPointer.matches && !scrolling);
         island.addEventListener('focus', () => {
           if (island.matches(':focus-visible')) ripple.reveal();
         });
@@ -463,7 +469,7 @@ const positions = [
 
 <style is:global>
   main { overflow-x: clip; }
-  .home-overview { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  .home-overview { height: 100svh; overflow: hidden; display: flex; flex-direction: column; }
   .home-overview > header { flex-shrink: 0; }
   .home-overview main { flex: 1; min-height: 0; overflow: hidden; }
   .home-overview .browse-controls, .home-overview footer, .home-overview .home-tiles { display: none; }
