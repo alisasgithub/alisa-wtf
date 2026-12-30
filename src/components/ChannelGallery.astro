@@ -2,6 +2,7 @@
 import { getBlocks } from '../arena.mjs';
 import SiteHeader from './SiteHeader.astro';
 import { readAge } from '../relative-time';
+import TileCard from './TileCard.astro';
 
 interface Props {
   channelSlug: string;
@@ -51,21 +52,9 @@ try {
         <ul class="gallery" aria-label={channelTitle}>
           {blocks.map((block, index) => (
             <li>
-              {block.type === 'Image' && block.thumbnail ? (
-                <a class="photo" href={block.fullImage} data-photo data-caption={block.text || block.title} data-source={block.arenaUrl}>
-                  <img src={block.thumbnail} alt={block.alt} width={block.width} height={block.height} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" />
-                </a>
-              ) : block.type === 'Text' ? (
-                <a class="note" href={block.arenaUrl}>{block.text || block.title}</a>
-              ) : (
-                <a class="link" href={block.href}>
-                  {block.thumbnail && <img src={block.thumbnail} alt="" width={block.width} height={block.height} loading="lazy" decoding="async" />}
-                  <span class="link-copy"><strong>{block.title}</strong><small class="link-meta">
-                    <span class="source-domain">{block.domain} ↗</span>
-                    {showReadDates && block.addedAt && <time class="read-date" datetime={block.addedAt} title={new Date(block.addedAt).toUTCString()}>{readAge(block.addedAt)}</time>}
-                  </small></span>
-                </a>
-              )}
+              <TileCard {block} eager={index < 4}>
+                {showReadDates && block.addedAt && <time class="read-date" datetime={block.addedAt} title={new Date(block.addedAt).toUTCString()}>{readAge(block.addedAt)}</time>}
+              </TileCard>
             </li>
           ))}
         </ul>
@@ -79,6 +68,7 @@ try {
       </figure>
     </dialog>
     <script>
+      import { createTileLayout } from '../tile-layout';
       import { readAge } from '../relative-time';
       const readDates = Array.from(document.querySelectorAll<HTMLTimeElement>('.read-date'));
       const updateReadDates = () => {
@@ -86,47 +76,8 @@ try {
       };
       updateReadDates();
       if (readDates.length) window.setInterval(updateReadDates, 60_000);
-      const gallery = document.querySelector<HTMLUListElement>('.gallery');
-      if (gallery) {
-        const items = Array.from(gallery.children) as HTMLLIElement[];
-        let frame = 0;
-        const layout = () => {
-          frame = 0;
-          const styles = getComputedStyle(gallery);
-          const columns = Number(styles.getPropertyValue('--columns'));
-          const gap = parseFloat(styles.columnGap);
-          const width = (gallery.clientWidth - gap * (columns - 1)) / columns;
-          if (width <= 0) return;
-
-          gallery.dataset.masonry = '';
-          for (const item of items) item.style.width = `${width}px`;
-          const heights = items.map(item => item.getBoundingClientRect().height);
-          const bottoms = Array(columns).fill(0);
-          items.forEach((item, index) => {
-            const column = index % columns;
-            item.style.left = `${column * (width + gap)}px`;
-            item.style.top = `${bottoms[column]}px`;
-            bottoms[column] += heights[index] + gap;
-          });
-          gallery.style.height = `${Math.max(0, ...bottoms) - gap}px`;
-        };
-        const scheduleLayout = () => {
-          if (!frame) frame = requestAnimationFrame(layout);
-        };
-        const observer = new ResizeObserver(scheduleLayout);
-        for (const item of items) observer.observe(item);
-        let previousWidth = gallery.clientWidth;
-        new ResizeObserver(() => {
-          if (gallery.clientWidth !== previousWidth) {
-            previousWidth = gallery.clientWidth;
-            scheduleLayout();
-          }
-        }).observe(gallery);
-        gallery.addEventListener('load', scheduleLayout, true);
-        gallery.addEventListener('error', scheduleLayout, true);
-        document.fonts.ready.then(scheduleLayout);
-        layout();
-      }
+      const gallery = document.querySelector<HTMLElement>('.gallery');
+      if (gallery) createTileLayout(gallery);
 
       const dialog = document.querySelector('dialog')!;
       const image = dialog.querySelector('img')!;
@@ -161,20 +112,6 @@ try {
   .channel-nav { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 32px; font-size: 13px; color: var(--site-muted); }
   .channel-nav a[aria-current="page"] { color: var(--site-text); }
   figcaption a { font-size: 13px; }
-  .gallery { --columns: 3; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); align-items: start; gap: 16px; margin: 0; padding: 0; list-style: none; }
-  .gallery[data-masonry] { display: block; position: relative; }
-  .gallery[data-masonry] > li { position: absolute; }
-  .gallery li { min-width: 0; }
-  .gallery a { display: block; overflow: hidden; border-radius: 13px; background: var(--site-card); text-decoration: none; overflow-wrap: anywhere; }
-  .gallery img { display: block; width: 100%; height: auto; }
-  .photo { cursor: zoom-in; }
-  .gallery .note { background: var(--site-note); padding: 22px 16px; font-family: Georgia, serif; font-size: 1.15rem; line-height: 1.4; white-space: pre-wrap; }
-  .gallery .link strong { font-size: 20px; line-height: 1.25; font-weight: 400; }
-  .link .link-copy { display: grid; gap: 5px; padding: 14px; }
-  .link small { color: var(--site-muted); }
-  .link-meta { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 12px; line-height: 1.5; }
-  .source-domain { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .read-date { margin-left: auto; flex-shrink: 0; text-align: right; white-space: nowrap; }
   dialog { max-width: min(920px, 94vw); max-height: 94vh; border: 0; border-radius: 13px; padding: 16px; background: var(--site-background); color: inherit; }
   dialog::backdrop { background: rgb(25 31 23 / 85%); }
   dialog form { display: flex; justify-content: flex-end; margin-bottom: 8px; }
@@ -182,6 +119,5 @@ try {
   figure { margin: 0; }
   figure img { display: block; max-width: 100%; max-height: 72vh; margin: auto; object-fit: contain; }
   figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 12px; }
-  @media (max-width: 800px) { .gallery { --columns: 2; } }
-  @media (max-width: 540px) { .gallery { --columns: 1; } .channel-page { padding-top: 24px; } }
+  @media (max-width: 540px) { .channel-page { padding-top: 24px; } }
 </style>

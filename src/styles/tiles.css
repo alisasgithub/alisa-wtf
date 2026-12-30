@@ -1,0 +1,28 @@
+.gallery { --columns: 3; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); align-items: start; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.gallery[data-masonry] { display: block; position: relative; }
+.gallery[data-masonry] > li { position: absolute; }
+.gallery li { min-width: 0; }
+.gallery > li[hidden], .gallery[hidden] { display: none; }
+.tile-card { display: block; overflow: hidden; border-radius: 13px; background: var(--site-card); text-decoration: none; overflow-wrap: anywhere; }
+.tile-card img { display: block; width: 100%; height: auto; }
+.tile-photo { cursor: zoom-in; }
+.tile-note { background: var(--site-note); }
+.tile-note-text { padding: 22px 16px; margin: 0; font-size: 1.15rem; line-height: 1.4; white-space: pre-wrap; }
+.tile-copy { display: grid; gap: 5px; padding: 14px; }
+.tile-copy strong { font-size: 20px; line-height: 1.25; font-weight: 400; }
+.tile-meta { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--site-muted); }
+.source-domain { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.read-date { margin-left: auto; flex-shrink: 0; text-align: right; white-space: nowrap; }
+.tile-preview > summary { cursor: zoom-in; list-style: none; }
+.tile-preview > summary::-webkit-details-marker { display: none; }
+.tile-preview[open] > summary { cursor: zoom-out; }
+.tile-close { display: none; padding: 14px; font-size: 13px; color: var(--site-muted); }
+.tile-preview[open] .tile-close { display: block; }
+.tile-preview[open] > summary > img, .tile-preview[open] > summary > .tile-note-text, .tile-preview[open] > summary > .tile-copy { display: none; }
+.tile-preview:not([open]) .tile-note-text { max-height: 260px; overflow: hidden; }
+.tile-expanded { padding: 0 20px 24px; }
+.tile-expanded h2 { font-size: 24px; font-weight: 400; margin: 0 0 16px; }
+.tile-expanded p { font-size: 18px; line-height: 1.5; white-space: pre-wrap; margin: 0 0 18px; }
+.tile-expanded > a, .tile-expanded > small { display: block; font-size: 13px; margin-top: 16px; }
+@media (max-width: 800px) { .gallery { --columns: 2; } }
+@media (max-width: 540px) { .gallery { --columns: 1; } }

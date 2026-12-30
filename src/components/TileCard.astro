@@ -1,0 +1,25 @@
+---
+import '../styles/tiles.css';
+const { block, preview = false, eager = false } = Astro.props;
+const image = block.type === 'Image' && block.thumbnail;
+const note = block.type === 'Text';
+const Tag = preview ? 'details' : 'a';
+const Trigger = preview ? 'summary' : 'div';
+---
+<Tag class:list={['tile-card', { 'tile-note': note, 'tile-photo': image, 'tile-preview': preview }]} href={preview ? undefined : image ? block.fullImage : note ? block.arenaUrl : block.href} data-photo={!preview && image || undefined} data-caption={!preview && image ? block.text || block.title : undefined} data-source={block.arenaUrl}>
+  <Trigger>
+    {image ? <img src={block.thumbnail} alt={block.alt} width={block.width} height={block.height} loading={eager ? 'eager' : 'lazy'} decoding="async" /> : note ? <p class="tile-note-text">{block.text || block.title}</p> : <>
+      {block.thumbnail && <img src={block.thumbnail} alt="" width={block.width} height={block.height} loading="lazy" decoding="async" />}
+      <span class="tile-copy"><strong>{block.title}</strong><small class="tile-meta"><span class="source-domain">{block.domain} ↗</span><slot /></small></span>
+    </>}
+    {preview && <span class="tile-close">Close preview ↑</span>}
+  </Trigger>
+  {preview && <div class="tile-expanded">
+    {image ? <img src={block.fullImage} alt={block.alt} loading="lazy" /> : <>
+      {!note && <h2>{block.title}</h2>}
+      <p>{block.text || block.title}</p>
+      {note && block.title !== 'Text' && block.title !== block.text && <small>{block.title}</small>}
+    </>}
+    <a href={image || note ? block.arenaUrl : block.href} target="_blank" rel="noopener noreferrer">{image || note ? 'View on Are.na' : 'Open source'} ↗</a>
+  </div>}
+</Tag>

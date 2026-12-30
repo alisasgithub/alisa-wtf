@@ -1,6 +1,7 @@
 ---
 import { getBlocks } from '../arena.mjs';
 import SiteHeader from '../components/SiteHeader.astro';
+import TileCard from '../components/TileCard.astro';
 
 const channels = [
   { slug: 'a-portal-to-the-garden', title: 'A Portal to the Garden', href: '/a-portal-to-the-garden/', filterLabel: 'online culture' },
@@ -103,9 +104,16 @@ const positions = [
       {unavailable && <p class="status">Some content couldn’t be fetched. You can still explore the channels below.</p>}
       {blocks.length > 0 && (
         <>
-          <div class="channel-filters" role="group" aria-label="Filter by category" hidden>
+          <div class="browse-controls" hidden>
+          <div class="topic-controls"><span class="topic-label">Topic:</span>
+          <div class="channel-filters" role="group" aria-label="Filter by category">
             <button type="button" data-filter="all" aria-pressed="true">all</button>
             {filters.map(channel => <button type="button" data-filter={channel.slug} aria-pressed="false">{channel.filterLabel}</button>)}
+          </div></div>
+          <div class="view-switch" role="group" aria-label="Browsing view">
+            <button type="button" data-view="blobs" aria-pressed="true">Blobs</button>
+            <button type="button" data-view="tiles" aria-pressed="false">Tiles</button>
+          </div>
           </div>
           <p class="sr-only" id="filter-status" role="status"></p>
           <p class="status" id="filter-empty" hidden>No content in this category right now.</p>
@@ -178,6 +186,9 @@ const positions = [
           })}
         </ul>
       ) : <p class="status">No content is available right now. Explore the channels below.</p>}
+      {blocks.length > 0 && <ul class="gallery home-tiles" hidden aria-label="Collected items in tile view">
+        {blocks.map((block, index) => <li data-channels={[...blockChannels.get(block.arenaUrl)!].join(' ')}><TileCard {block} preview eager={index < 4} /></li>)}
+      </ul>}
       <footer>
         <span>Gathered from</span>
         {channels.map(channel => <a href={channel.href}>{channel.title} ↗</a>)}
@@ -185,14 +196,21 @@ const positions = [
     </main>
     <script>
       import { gsap } from 'gsap';
+      import { createTileLayout } from '../tile-layout';
       import { createExpansionLayout } from '../inline-expansion';
       import { MorphSVGPlugin } from 'gsap/MorphSVGPlugin';
       import { createWaterRipple } from '../water-ripple';
       gsap.registerPlugin(MorphSVGPlugin);
 
+      let viewMode = 'blobs';
       const field = document.querySelector<HTMLElement>('.field');
       if (field) {
         const items = Array.from(field.children) as HTMLElement[];
+        const tiles = document.querySelector<HTMLElement>('.home-tiles')!;
+        const tileItems = Array.from(tiles.children) as HTMLElement[];
+        const arrangeTiles = createTileLayout(tiles);
+        let activeFilter = 'all';
+        const matchesFilter = (item: HTMLElement) => activeFilter === 'all' || item.dataset.channels?.split(' ').includes(activeFilter);
         const arrangeBase = () => {
           field.dataset.arranged = '';
           const phone = matchMedia('(max-width: 540px)').matches;
@@ -268,6 +286,18 @@ const positions = [
             filterTransition?.progress(1);
             filterTransition?.progress(1).kill();
             const filter = filterButton.dataset.filter!;
+            activeFilter = filter;
+            tileItems.forEach(item => { item.hidden = !matchesFilter(item); });
+            if (viewMode === 'tiles') {
+              items.forEach(item => { item.hidden = !matchesFilter(item); });
+              filterButtons.forEach(button => button.setAttribute('aria-pressed', String(button === filterButton)));
+              const count = tileItems.filter(item => !item.hidden).length;
+              tiles.hidden = count === 0;
+              filterEmpty.hidden = count > 0;
+              filterStatus.textContent = `Showing ${count} ${count === 1 ? 'item' : 'items'}.`;
+              arrangeTiles();
+              return;
+            }
             const visible = items.filter(item => !item.hidden);
             const next = items.filter(item => filter === 'all' || item.dataset.channels?.split(' ').includes(filter));
             const leaving = visible.filter(item => !next.includes(item));
@@ -318,12 +348,27 @@ const positions = [
             });
           });
         });
-        filterGroup.hidden = false;
+        document.querySelector<HTMLElement>('.browse-controls')!.hidden = false;
+        const viewButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-view]'));
+        viewButtons.forEach(button => button.addEventListener('click', () => {
+          if (viewMode === button.dataset.view) return;
+          filterTransition?.progress(1);
+          filterTransition?.progress(1).kill();
+          stopRipples(true);
+          viewMode = button.dataset.view!;
+          viewButtons.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+          const count = items.filter(item => !item.hidden).length;
+          field.hidden = viewMode !== 'blobs' || count === 0;
+          tiles.hidden = viewMode !== 'tiles' || count === 0;
+          if (viewMode === 'tiles') arrangeTiles(); else arrange();
+          syncMotion();
+          if (!reduceFiltering.matches) gsap.fromTo(viewMode === 'tiles' ? tiles : field, { opacity: .3 }, { opacity: 1, duration: .3, overwrite: true });
+        }));
         let previousWidth = field.clientWidth;
         new ResizeObserver(() => {
           if (previousWidth !== field.clientWidth) {
             previousWidth = field.clientWidth;
-            arrange();
+            if (viewMode === 'blobs' && !field.hidden) arrange();
           }
         }).observe(field);
       }
@@ -361,7 +406,7 @@ const positions = [
         rippleStops.forEach(stop => stop(immediate));
       };
       const syncMotion = () => {
-        motion.paused(!enabled || document.hidden);
+        motion.paused(!enabled || document.hidden || viewMode === 'tiles');
         if (!enabled || reducedMotion.matches || document.hidden) stopRipples(true);
       };
       reducedMotion.addEventListener('change', () => { enabled = !reducedMotion.matches; syncMotion(); });
@@ -399,7 +444,19 @@ const positions = [
 
 <style is:global>
   main { overflow-x: clip; }
-  .channel-filters { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 4px auto 24px; padding: 0 16px; }
+  .browse-controls { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: min(94%, 1400px); margin: 4px auto 24px; }
+  .browse-controls[hidden] { display: none; }
+  .topic-controls { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .topic-label { font-size: 14px; }
+  .channel-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .view-switch { display: flex; flex-shrink: 0; border: 1px solid #b5b9a7; border-radius: 30px; overflow: hidden; }
+  .view-switch button { border: 0; background: transparent; padding: 9px 18px; font-size: 14px; }
+  .view-switch button + button { border-left: 1px solid #b5b9a7; }
+  .view-switch button[aria-pressed="true"] { background: #dce4d2; }
+  .view-switch button:hover { background: #eaeadd; }
+  .home-tiles { width: min(94%, 960px); margin: 12px auto 28px; }
+  @media (max-width: 800px) { .browse-controls { flex-wrap: wrap; } .view-switch { margin-left: auto; } }
+  @media (max-width: 540px) { .topic-controls { align-items: baseline; } .view-switch button { min-height: 44px; } }
   .channel-filters button { border: 1px solid #b5b9a7; border-radius: 30px; background: transparent; padding: 9px 16px; font-size: 14px; }
   .channel-filters button:hover { background: #eaeadd; }
   .channel-filters button[aria-pressed="true"] { background: #dce4d2; border-color: #849475; }
