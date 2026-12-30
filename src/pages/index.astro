@@ -2,13 +2,20 @@
 import { getBlocks } from '../arena.mjs';
 
 const channels = [
-  { slug: 'a-portal-to-the-garden', title: 'A Portal to the Garden', href: '/a-portal-to-the-garden/' },
-  { slug: 'metaphors-and-technology', title: 'Metaphors and Technology', href: '/metaphors-and-technology/' },
-  { slug: 'perspectives-on-design', title: 'Perspectives on Design', href: '/perspectives-on-design/' },
+  { slug: 'a-portal-to-the-garden', title: 'A Portal to the Garden', href: '/a-portal-to-the-garden/', filterLabel: 'online culture' },
+  { slug: 'metaphors-and-technology', title: 'Metaphors and Technology', href: '/metaphors-and-technology/', filterLabel: 'design metaphors' },
+  { slug: 'perspectives-on-design', title: 'Perspectives on Design', href: '/perspectives-on-design/', filterLabel: 'design perspectives' },
 ];
+const filters = [...channels].sort((a, b) => a.filterLabel.localeCompare(b.filterLabel));
 const results = await Promise.allSettled(channels.map(channel => getBlocks(channel.slug)));
+const blockChannels = new Map<string, Set<string>>();
 const collections = results.map((result, index) => {
   if (result.status !== 'fulfilled') return [];
+  for (const block of result.value) {
+    const membership = blockChannels.get(block.arenaUrl) ?? new Set<string>();
+    membership.add(channels[index].slug);
+    blockChannels.set(block.arenaUrl, membership);
+  }
   let imageCount = 0;
   let readingCount = 0;
   return result.value.filter(block => {
@@ -56,15 +63,17 @@ function blobPath(seed: number, phase = 0, aspect = 1) {
   return path + ' Z';
 }
 function previewPath(aspect: number) {
-  const y = (value: number) => Math.round(value / aspect * 100) / 100;
-  return `M 30 ${y(6)} C 115 ${y(2)} 285 ${y(9)} 370 ${y(6)}
-    C 388 ${y(6)} 395 ${y(15)} 394 ${y(36)}
-    C 390 ${y(120)} 398 ${y(280)} 394 ${y(365)}
-    C 394 ${y(387)} 383 ${y(395)} 362 ${y(394)}
-    C 270 ${y(391)} 120 ${y(398)} 35 ${y(394)}
-    C 13 ${y(394)} 4 ${y(384)} 6 ${y(362)}
-    C 10 ${y(270)} 2 ${y(120)} 6 ${y(35)}
-    C 6 ${y(14)} 15 ${y(6)} 30 ${y(6)} Z`;
+  // Match the blob's twelve clockwise segments, starting at the right edge.
+  // Keeping corresponding edges aligned avoids a twisting morph.
+  const points = [[394, 200], [394, 300], [394, 394], [200, 394],
+    [6, 394], [6, 300], [6, 200], [6, 100], [6, 6],
+    [200, 6], [394, 6], [394, 100]];
+  let path = `M ${points[0][0]} ${points[0][1] / aspect}`;
+  points.forEach((point, index) => {
+    const next = points[(index + 1) % points.length];
+    path += ` C ${point[0]} ${point[1] / aspect} ${next[0]} ${next[1] / aspect} ${next[0]} ${next[1] / aspect}`;
+  });
+  return path + ' Z';
 }
 const positions = [
   [1, 2, 27, -9], [35, -2, 24, 8], [70, 2, 28, -5],
@@ -93,6 +102,16 @@ const positions = [
     <main>
       <h1 class="sr-only">Collected by Alisa</h1>
       {unavailable && <p class="status">Some content couldn’t be fetched. You can still explore the channels below.</p>}
+      {blocks.length > 0 && (
+        <>
+          <div class="channel-filters" role="group" aria-label="Filter by category" hidden>
+            <button type="button" data-filter="all" aria-pressed="true">all</button>
+            {filters.map(channel => <button type="button" data-filter={channel.slug} aria-pressed="false">{channel.filterLabel}</button>)}
+          </div>
+          <p class="sr-only" id="filter-status" role="status"></p>
+          <p class="status" id="filter-empty" hidden>No content in this category right now.</p>
+        </>
+      )}
       {blocks.length ? (
         <ul class="field" aria-label="Images, notes, and articles from Alisa’s Are.na channels">
           {blocks.map((image, index) => {
@@ -106,7 +125,7 @@ const positions = [
             const shapes = [0, 1.7, 3.9, 6.1].map(phase => blobPath(index, phase, aspect));
             const size = isImage ? width * Math.max(.7, Math.min(1.2, Math.sqrt(aspect))) : 28;
             return (
-              <li style={`--x:${x}%;--y:${y}%;--size:${size}%;--aspect:${aspect};--rotation:${rotation}deg;--row:${Math.floor(index / 2)};--column:${index % 2}`}>
+              <li data-channels={[...blockChannels.get(image.arenaUrl)!].join(' ')} style={`--x:${x}%;--y:${y}%;--size:${size}%;--aspect:${aspect};--rotation:${rotation}deg;--row:${Math.floor(index / 2)};--column:${index % 2}`}>
                 <a class:list={['island', { 'reading-island': !isImage }]} href={isImage ? image.fullImage : isText ? image.arenaUrl : image.href} data-image={isImage || undefined} data-text={isText || undefined} data-title={image.title} data-source={image.arenaUrl} target={!isImage && !isText ? '_blank' : undefined} rel={!isImage && !isText ? 'noopener noreferrer' : undefined} aria-label={`Open ${image.title} — ${image.channel.title}${!isImage && !isText ? ' (opens in a new tab)' : ''}`}>
                   <div class="drift">
                     <svg viewBox={`0 0 400 ${svgHeight}`} role="img" aria-label={image.alt}>
@@ -171,7 +190,7 @@ const positions = [
           const compact = matchMedia('(max-width: 800px)').matches;
           const fieldWidth = field.clientWidth;
           const placed: { left: number; right: number; bottom: number; insetX: number; insetY: number }[] = [];
-          items.forEach((item, index) => {
+          items.filter(item => !item.hidden).forEach((item, index) => {
             const styles = getComputedStyle(item);
             const width = fieldWidth * (phone ? 1.08 : compact ? .46 : parseFloat(styles.getPropertyValue('--size')) / 100);
             const desiredLeft = phone
@@ -205,9 +224,73 @@ const positions = [
             Object.assign(item.style, { width: `${width}px`, left: `${left}px`, top: `${top}px` });
             placed.push({ left, right: left + width, bottom: top + height, insetX, insetY });
           });
-          field.style.height = `${Math.max(0, ...placed.map(rect => rect.bottom)) + 40}px`;
+          field.style.height = `${placed.length ? Math.max(...placed.map(rect => rect.bottom)) + 40 : 0}px`;
         };
         arrange();
+        const filterGroup = document.querySelector<HTMLElement>('.channel-filters')!;
+        const filterButtons = Array.from(filterGroup.querySelectorAll<HTMLButtonElement>('button'));
+        const filterStatus = document.querySelector<HTMLElement>('#filter-status')!;
+        const filterEmpty = document.querySelector<HTMLElement>('#filter-empty')!;
+        let filterTransition: gsap.core.Timeline | undefined;
+        const reduceFiltering = matchMedia('(prefers-reduced-motion: reduce)');
+        filterButtons.forEach(filterButton => {
+          filterButton.addEventListener('click', () => {
+            if (filterButton.getAttribute('aria-pressed') === 'true') return;
+            // Finish an interrupted transition before measuring the next layout.
+            filterTransition?.progress(1);
+            filterTransition?.progress(1).kill();
+            const filter = filterButton.dataset.filter!;
+            const visible = items.filter(item => !item.hidden);
+            const next = items.filter(item => filter === 'all' || item.dataset.channels?.split(' ').includes(filter));
+            const leaving = visible.filter(item => !next.includes(item));
+            const entering = next.filter(item => item.hidden);
+            const positions = new Map(visible.map(item => [item, { left: item.offsetLeft, top: item.offsetTop }]));
+            const height = field.offsetHeight;
+            filterButtons.forEach(button => button.setAttribute('aria-pressed', String(button === filterButton)));
+            const layout = () => {
+              items.forEach(item => { item.hidden = !next.includes(item); });
+              field.hidden = false;
+              arrange();
+              filterEmpty.hidden = next.length > 0;
+              filterStatus.textContent = `Showing ${next.length} ${next.length === 1 ? 'item' : 'items'}.`;
+            };
+            if (reduceFiltering.matches) {
+              layout();
+              field.hidden = next.length === 0;
+              return;
+            }
+            filterTransition = gsap.timeline();
+            filterTransition.to(leaving, {
+              opacity: 0, scale: .94, duration: .2, ease: 'power2.in',
+            });
+            filterTransition.add(() => {
+              layout();
+              const targetHeight = field.offsetHeight;
+              gsap.set(field, { height });
+              const movement = gsap.timeline();
+              next.forEach((item, index) => {
+                const previous = positions.get(item);
+                const isEntering = entering.includes(item);
+                gsap.set(item, {
+                  x: previous ? previous.left - item.offsetLeft : 0,
+                  y: previous ? previous.top - item.offsetTop : 20,
+                  opacity: isEntering ? 0 : 1, scale: isEntering ? .96 : 1,
+                });
+                movement.to(item, {
+                  x: 0, y: 0, opacity: 1, scale: 1,
+                  duration: .65, ease: 'power3.out',
+                }, isEntering ? Math.min(index * .025, .18) : 0);
+              });
+              movement.to(field, { height: targetHeight, duration: .65, ease: 'power3.inOut' }, 0);
+              movement.add(() => {
+                gsap.set(items, { clearProps: 'transform,opacity' });
+                field.hidden = next.length === 0;
+              });
+              filterTransition!.add(movement);
+            });
+          });
+        });
+        filterGroup.hidden = false;
         let previousWidth = field.clientWidth;
         new ResizeObserver(() => {
           if (previousWidth !== field.clientWidth) {
@@ -336,11 +419,16 @@ const positions = [
   .page-note { font-style: italic; color: #656958; }
   .site-nav { display: flex; align-items: center; gap: 24px; font-size: 14px; }
   #motion { border: 1px solid #b5b9a7; border-radius: 30px; background: transparent; padding: 9px 16px; font-size: 13px; }
+  .channel-filters { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 4px auto 24px; padding: 0 16px; }
+  .channel-filters button { border: 1px solid #b5b9a7; border-radius: 30px; background: transparent; padding: 9px 16px; font-size: 14px; }
+  .channel-filters button:hover { background: #eaeadd; }
+  .channel-filters button[aria-pressed="true"] { background: #dce4d2; border-color: #849475; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .field { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 24px; position: relative; width: min(94%, 1400px); list-style: none; padding: 0; margin: 12px auto 28px; }
   .field > li { min-width: 0; aspect-ratio: var(--aspect); }
   .field[data-arranged] { display: block; }
   .field[data-arranged] > li { position: absolute; }
+  .channel-filters[hidden], .field[hidden], .field > li[hidden] { display: none; }
   .island { display: block; position: relative; width: 100%; height: 100%; text-decoration: none; border-radius: 45%; }
   .drift { position: relative; width: 100%; height: 100%; }
   .island svg { display: block; width: 100%; height: 100%; transform: rotate(var(--rotation)); }
@@ -379,5 +467,7 @@ const positions = [
   }
   @media (max-width: 540px) {
     .field { grid-template-columns: minmax(0, 1fr); }
+    .channel-filters { gap: 6px; }
+    .channel-filters button { min-height: 44px; padding: 9px 12px; }
   }
 </style>

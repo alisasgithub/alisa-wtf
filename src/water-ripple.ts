@@ -66,12 +66,12 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
       finishSettling();
       return;
     }
-    // Keep the visible contour, then let it overshoot and settle into its idle target.
+    // Ease back from the visible contour without an elastic overshoot.
     settling = gsap.timeline({ onComplete: finishSettling })
       .to(outline, {
         morphSVG: { shape: restingPath, shapeIndex: 0 },
-        duration: 1.15,
-        ease: 'elastic.out(1, 0.7)',
+        duration: .7,
+        ease: 'power2.inOut',
       }, 0)
       .to(displacementFilter, {
         attr: { scale: 0 }, duration: .35, ease: 'sine.out',
@@ -162,7 +162,8 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
       const next = contourPoints[(index + 1) % contourPoints.length];
       contour += ` Q ${point.x} ${point.y} ${(point.x + next.x) / 2} ${(point.y + next.y) / 2}`;
     });
-    outline.setAttribute('d', contour + ' Z');
+    // Keep the hover outline on its matched path; ripple only the contents.
+    outline.setAttribute('d', revealed ? contourDriver.getAttribute('d')! : contour + ' Z');
     for (let index = 0; index < count; index++) {
       const delta = displacement(index);
       const pixel = index * 4;
