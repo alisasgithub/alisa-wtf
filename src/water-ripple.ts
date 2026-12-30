@@ -124,7 +124,7 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
     }
     const frames = waves.map(wave => {
       const progress = (now - wave.born) / lifetime;
-      return { wave, front: progress * (wave.radius + 100), strength: Math.sin(Math.PI * progress) * .65 };
+      return { wave, front: progress * (wave.radius + 100), strength: Math.pow(Math.sin(Math.PI * progress), .65) * .65 };
     });
     const displacement = (index: number, point?: { x: number; y: number }) => {
       let x = 0, y = 0;
@@ -205,7 +205,9 @@ export function createWaterRipple(svg: SVGSVGElement, morph: gsap.core.Tween, op
       if (revealed) {
         revealMotion = gsap.to(contourDriver, {
           morphSVG: { shape: previewPath, shapeIndex: 0 },
-          duration: .7, ease: 'power2.out',
+          // Let the first wave establish itself before the contour opens up.
+          // Finish as that wave dies away, so the rectangle is the resting state.
+          delay: .18, duration: .92, ease: 'sine.inOut',
         });
       }
       displacementFilter.setAttribute('scale', displacementScale);
