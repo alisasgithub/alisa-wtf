@@ -1,5 +1,6 @@
 ---
 import { getBlocks } from '../arena.mjs';
+import SiteHeader from '../components/SiteHeader.astro';
 
 const channels = [
   { slug: 'a-portal-to-the-garden', title: 'A Portal to the Garden', href: '/a-portal-to-the-garden/', filterLabel: 'online culture' },
@@ -96,14 +97,7 @@ const positions = [
     <title>alisa.wtf</title>
   </head>
   <body>
-    <header>
-      <a class="home" href="/">alisa.wtf</a>
-      <nav class="site-nav" aria-label="Main">
-        <span class="page-note">Collected on Are.na</span>
-        <a href="/stuff-ive-read/">Stuff I’ve Read</a>
-      </nav>
-      <button id="motion" type="button" hidden aria-pressed="false">Pause motion</button>
-    </header>
+    <SiteHeader />
     <main>
       <h1 class="sr-only">Collected by Alisa</h1>
       {unavailable && <p class="status">Some content couldn’t be fetched. You can still explore the channels below.</p>}
@@ -360,7 +354,6 @@ const positions = [
         motion.add(drift, 0);
         driftMotion.set(island, drift);
       });
-      const button = document.querySelector<HTMLButtonElement>('#motion')!;
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
       let enabled = !reducedMotion.matches;
       const rippleStops = new Set<(immediate?: boolean) => void>();
@@ -370,11 +363,7 @@ const positions = [
       const syncMotion = () => {
         motion.paused(!enabled || document.hidden);
         if (!enabled || reducedMotion.matches || document.hidden) stopRipples(true);
-        button.textContent = enabled ? 'Pause motion' : 'Play motion';
-        button.setAttribute('aria-pressed', String(!enabled));
       };
-      button.hidden = false;
-      button.addEventListener('click', () => { enabled = !enabled; syncMotion(); });
       reducedMotion.addEventListener('change', () => { enabled = !reducedMotion.matches; syncMotion(); });
       document.addEventListener('visibilitychange', syncMotion);
 
@@ -409,17 +398,7 @@ const positions = [
 </html>
 
 <style is:global>
-  :root { font-family: Georgia, 'Times New Roman', serif; color: #30382c; background: #f5f4ec; font-synthesis: none; }
-  * { box-sizing: border-box; }
-  body { margin: 0; overflow-x: clip; overflow-anchor: none; }
   main { overflow-x: clip; }
-  a { color: inherit; text-underline-offset: 4px; }
-  button { color: inherit; font: inherit; cursor: pointer; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 25px 32px; font-size: 14px; }
-  .home { font-size: 20px; text-decoration: none; }
-  .page-note { font-style: italic; color: #656958; }
-  .site-nav { display: flex; align-items: center; gap: 24px; font-size: 14px; }
-  #motion { border: 1px solid #b5b9a7; border-radius: 30px; background: transparent; padding: 9px 16px; font-size: 13px; }
   .channel-filters { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 4px auto 24px; padding: 0 16px; }
   .channel-filters button { border: 1px solid #b5b9a7; border-radius: 30px; background: transparent; padding: 9px 16px; font-size: 14px; }
   .channel-filters button:hover { background: #eaeadd; }
@@ -441,7 +420,6 @@ const positions = [
   .text-card p { font-size: 22px; line-height: 1.4; }
   .article-image { display: block; width: 100%; height: 90px; object-fit: cover; border-radius: 5px; }
   .field > li:focus-within, .field > li:hover { z-index: 1; }
-  :focus-visible { outline: 2px solid #75845e; outline-offset: 5px; }
   footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px 24px; padding: 30px 24px 40px; font-size: 13px; }
   footer > span:first-child { font-style: italic; color: #656958; }
   .status { text-align: center; margin: 40px 24px; }
@@ -465,11 +443,6 @@ const positions = [
   .island:has(.expanded-content) { cursor: zoom-in; }
   .is-expanded .island { cursor: zoom-out; }
   @media (max-width: 800px) {
-    header { padding: 20px; flex-wrap: wrap; gap: 12px 20px; }
-    .home { order: 0; }
-    #motion { order: 1; }
-    .site-nav { order: 2; flex-basis: 100%; font-size: 13px; }
-    .page-note { display: none; }
     .field { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 20px; }
     .reading-card .card-kind { font-size: 15px; }
     .reading-card h2 { font-size: 28px; }

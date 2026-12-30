@@ -1,0 +1,16 @@
+:root {
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #30382c;
+  background: #f5f4ec;
+  font-synthesis: none;
+  --site-background: #f5f4ec;
+  --site-text: #30382c;
+  --site-muted: #656958;
+  --site-card: #e2e8dd;
+  --site-note: #e9e5d6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; overflow-x: clip; overflow-anchor: none; }
+a { color: inherit; text-underline-offset: 4px; }
+button { color: inherit; font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid #75845e; outline-offset: 5px; }
