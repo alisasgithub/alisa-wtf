@@ -106,7 +106,14 @@ export function createExpansionLayout(
       }]));
       const oldHeight = field.offsetHeight;
       const open = !expanded.has(item);
-      if (open) expanded.add(item); else expanded.delete(item);
+      const closing = open ? [...expanded] : [item];
+      for (const previous of closing) {
+        expanded.delete(previous);
+        const previousLink = previous.querySelector<HTMLElement>('.island')!;
+        previousLink.setAttribute('aria-expanded', 'false');
+        if (previous !== item) onToggle(previousLink, false);
+      }
+      if (open) expanded.add(item);
       link.setAttribute('aria-expanded', String(open));
       onToggle(link, open);
       if (open) {
@@ -118,7 +125,11 @@ export function createExpansionLayout(
       }
       arrange();
       transition = gsap.timeline({ onComplete: () => {
-        if (!open) { item.classList.remove('is-expanded'); item.style.removeProperty('z-index'); content.hidden = true; }
+        for (const previous of closing) {
+          previous.classList.remove('is-expanded');
+          previous.style.removeProperty('z-index');
+          previous.querySelector<HTMLElement>('.expanded-content')!.hidden = true;
+        }
       } });
       const duration = reduced.matches ? 0 : .8;
       const origin = before.get(item)!;
@@ -150,6 +161,10 @@ export function createExpansionLayout(
         }
       }
       transition.fromTo(field, { height: oldHeight }, { height: field.offsetHeight, duration, ease: 'power3.inOut' }, 0);
+      for (const previous of closing.filter(previous => previous !== item)) {
+        transition.to(previous.querySelector('.expanded-content'), { opacity: 0, duration: duration * .5 }, 0);
+        transition.to(previous.querySelector('.water-surface'), { opacity: 1, duration: duration * .5 }, 0);
+      }
       transition.to(content, { opacity: open ? 1 : 0, duration: duration * .5 }, open ? duration * .25 : 0);
       transition.to(link.querySelector('.water-surface'), { opacity: open ? 0 : 1, duration: duration * .5 }, 0);
     };
