@@ -41,13 +41,13 @@ try {
     <main class="channel-page">
       <div class="channel-heading">
         <h1>{isHome ? 'alisa.wtf' : channelTitle}</h1>
-        <a href={channelUrl}>{sourceTitle} on Are.na ↗</a>
+        {!showReadDates && <a href={channelUrl}>{sourceTitle} on Are.na ↗</a>}
       </div>
-      <nav class="channel-nav" aria-label="Channels">
+      {!showReadDates && <nav class="channel-nav" aria-label="Channels">
         <a href="/a-portal-to-the-garden/" aria-current={channelSlug === 'a-portal-to-the-garden' ? 'page' : undefined}>A Portal to the Garden</a>
         <a href="/metaphors-and-technology/" aria-current={channelSlug === 'metaphors-and-technology' ? 'page' : undefined}>Metaphors and Technology</a>
         <a href="/perspectives-on-design/" aria-current={channelSlug === 'perspectives-on-design' ? 'page' : undefined}>Perspectives on Design</a>
-      </nav>
+      </nav>}
       {blocks.length ? (
         <ul class="gallery" aria-label={channelTitle}>
           {blocks.map((block, index) => (

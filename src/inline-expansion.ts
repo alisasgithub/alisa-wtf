@@ -78,6 +78,12 @@ export function createExpansionLayout(
       // Reserve the rotated footprint, including a little room for the idle drift.
       box.padding = (Math.abs(Math.sin(angle)) * Math.max(box.width, box.height)) / 2 + 18;
     }
+    if (field.hasAttribute('data-overview')) {
+      for (const box of boxes.filter(box => box.expanded && !box.resizable)) {
+        box.height = Math.min(box.height, innerHeight * .7);
+        box.top = Math.max(12, Math.min(box.top, innerHeight - fieldTop - box.height - 24));
+      }
+    }
     separateExpanded(boxes, fieldWidth);
     pushSurrounding(boxes, fieldWidth);
     for (const box of boxes) {
