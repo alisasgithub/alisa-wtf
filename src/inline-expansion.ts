@@ -1,4 +1,5 @@
 import { gsap } from 'gsap';
+import { pushSurrounding, type ExpansionBox } from './expansion-layout';
 
 /** Recompute from the resting layout each time so closing restores exact positions. */
 export function createExpansionLayout(
@@ -28,14 +29,18 @@ export function createExpansionLayout(
     if (![...expanded].some(item => !item.hidden)) return;
     const visible = items.filter(item => !item.hidden);
     const fieldWidth = field.clientWidth;
-    type Box = { item: HTMLElement; left: number; top: number; width: number; height: number; padding: number };
+    const restingHeight = field.offsetHeight;
+    const fieldTop = field.getBoundingClientRect().top;
+    type Box = ExpansionBox & { item: HTMLElement };
     const boxes: Box[] = visible.map(item => ({
       item, left: item.offsetLeft, top: item.offsetTop,
-      width: item.offsetWidth, height: item.offsetHeight, padding: 0,
+      width: item.offsetWidth, height: item.offsetHeight, padding: 0, expanded: expanded.has(item),
     }));
     for (const box of boxes.filter(box => expanded.has(box.item))) {
       const link = box.item.querySelector<HTMLAnchorElement>('.island')!;
       const restingWidth = box.width;
+      const centerY = box.top + box.height / 2;
+      const angle = Math.abs(parseFloat(getComputedStyle(box.item).getPropertyValue('--rotation'))) * Math.PI / 180;
       if (link.hasAttribute('data-text')) {
         // Only widen notes that would otherwise become a tall column.
         const narrowHeight = measureNote(box.item, restingWidth);
@@ -44,30 +49,30 @@ export function createExpansionLayout(
         box.height = Math.max(box.height * 1.04, measureNote(box.item, box.width));
       } else {
         const aspect = Number(link.dataset.fullAspect) || 1;
-        box.width = Math.min(980, fieldWidth * .86, Math.max(restingWidth, innerHeight * .82 * aspect));
-        box.height = box.width / aspect;
+        // Fit the rotated image comfortably in the viewport, centered on its island.
+        const sin = Math.abs(Math.sin(angle)), cos = Math.abs(Math.cos(angle));
+        const height = Math.min(
+          Math.min(820, fieldWidth * .78) / (cos * aspect + sin),
+          innerHeight * .66 / (cos + sin * aspect),
+        );
+        box.width = height * aspect;
+        box.height = height;
+        const rotatedHeight = cos * box.height + sin * box.width;
+        const overhang = (rotatedHeight - box.height) / 2 + 12;
+        const visibleTop = Math.max(0, 24 - fieldTop) + overhang;
+        const visibleBottom = innerHeight - 24 - fieldTop - overhang;
+        box.top = Math.max(visibleTop, Math.min(centerY - box.height / 2, visibleBottom - box.height));
       }
       box.left = Math.max(fieldWidth * .05, Math.min(box.left + (restingWidth - box.width) / 2, fieldWidth * .95 - box.width));
       // Reserve the rotated footprint, including a little room for the idle drift.
-      const angle = Math.abs(parseFloat(getComputedStyle(box.item).getPropertyValue('--rotation'))) * Math.PI / 180;
       box.padding = (Math.abs(Math.sin(angle)) * Math.max(box.width, box.height)) / 2 + 18;
     }
-    const placed: Box[] = [];
-    // Expanded objects get their space first; the remaining islands flow around them.
-    const ordered = [...boxes.filter(box => expanded.has(box.item)), ...boxes.filter(box => !expanded.has(box.item))];
-    for (const box of ordered) {
-      let collisions: Box[];
-      do {
-        collisions = placed.filter(other =>
-          box.left < other.left + other.width + other.padding && box.left + box.width > other.left - other.padding &&
-          box.top < other.top + other.height + other.padding && box.top + box.height > other.top - other.padding,
-        );
-        if (collisions.length) box.top = Math.max(...collisions.map(other => other.top + other.height + other.padding + 12));
-      } while (collisions.length);
-      placed.push(box);
+    pushSurrounding(boxes, fieldWidth);
+    for (const box of boxes) {
       Object.assign(box.item.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
     }
-    field.style.height = `${Math.max(0, ...placed.map(box => box.top + box.height + box.padding)) + 40}px`;
+    // Keep the document steady; local pressure should not collapse or stretch the page.
+    field.style.height = `${Math.max(restingHeight, ...boxes.map(box => box.top + box.height + box.padding + 40))}px`;
   };
   items.forEach(item => {
     const link = item.querySelector<HTMLAnchorElement>('[data-image], [data-text]');
@@ -100,7 +105,7 @@ export function createExpansionLayout(
       for (const target of items.filter(item => !item.hidden)) {
         transition.fromTo(target, before.get(target)!, {
           left: target.offsetLeft, top: target.offsetTop, width: target.offsetWidth, height: target.offsetHeight,
-          duration, ease: 'power3.inOut',
+          duration, ease: open ? 'power3.out' : 'power3.inOut',
         }, 0);
       }
       transition.fromTo(field, { height: oldHeight }, { height: field.offsetHeight, duration, ease: 'power3.inOut' }, 0);
