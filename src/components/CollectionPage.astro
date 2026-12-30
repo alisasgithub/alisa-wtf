@@ -98,7 +98,7 @@ const positions = [
   <body class:list={{ 'home-overview': home }}>
     <SiteHeader />
     <main>
-      <h1 class="sr-only">{home ? 'Latest from Alisa' : 'Stuff I’ve Scavenged'}</h1>
+      {home ? <h1 class="sr-only">Latest from Alisa</h1> : <div class="collection-heading"><h1 class="page-title">Stuff I’ve Scavenged</h1></div>}
       {unavailable && <p class="status">Some content couldn’t be fetched. You can still explore the channels below.</p>}
       {blocks.length > 0 && (
         <>
@@ -470,6 +470,7 @@ const positions = [
   .home-overview .field { height: calc(100% - 28px); margin: 0 auto; }
   .home-overview .expanded-content:has(.full-note) { overflow-y: auto; }
   footer[hidden] { display: none; }
+  .collection-heading { width: min(94%, 1400px); margin: 28px auto 24px; }
   .browse-controls { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: min(94%, 1400px); margin: 4px auto 24px; }
   .browse-controls[hidden] { display: none; }
   .topic-controls { display: flex; align-items: center; gap: 12px; min-width: 0; }

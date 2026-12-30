@@ -40,7 +40,7 @@ try {
     <SiteHeader />
     <main class="channel-page">
       <div class="channel-heading">
-        <h1>{isHome ? 'alisa.wtf' : channelTitle}</h1>
+        <h1 class="page-title">{isHome ? 'alisa.wtf' : channelTitle}</h1>
         {!showReadDates && <a href={channelUrl}>{sourceTitle} on Are.na ↗</a>}
       </div>
       {!showReadDates && <nav class="channel-nav" aria-label="Channels">
@@ -107,7 +107,6 @@ try {
 <style is:global>
   .channel-page { width: min(100% - 40px, 960px); margin: 0 auto; padding: 28px 0 70px; }
   .channel-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 24px; }
-  .channel-heading h1 { margin: 0; font-size: 28px; font-weight: 400; line-height: 1.2; }
   .channel-heading > a { font-size: 13px; color: var(--site-muted); }
   .channel-nav { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 32px; font-size: 13px; color: var(--site-muted); }
   .channel-nav a[aria-current="page"] { color: var(--site-text); }
