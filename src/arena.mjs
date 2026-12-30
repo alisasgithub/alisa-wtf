@@ -12,6 +12,10 @@ function webUrl(value) {
   }
 }
 
+function validDate(value) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+
 export async function getBlocks(slug = channelSlug) {
   const contents = [];
   let page = 1;
@@ -36,6 +40,7 @@ export async function getBlocks(slug = channelSlug) {
     const source = webUrl(block.source?.url);
     return [{
       type: block.type,
+      addedAt: validDate(block.connection?.metadata?.original_added_at) ?? validDate(block.connection?.connected_at),
       title: block.title || (block.type === 'Image' ? 'Untitled image' : block.type),
       text: block.content?.plain ?? block.description?.plain ?? '',
       alt: image?.alt_text || block.title || 'Untitled image',
