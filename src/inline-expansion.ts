@@ -6,7 +6,7 @@ export function createExpansionLayout(
   field: HTMLElement,
   items: HTMLElement[],
   arrangeBase: () => void,
-  onToggle: (link: HTMLAnchorElement, open: boolean) => void,
+  onToggle: (link: HTMLElement, open: boolean) => void,
   beforeToggle: () => void,
 ) {
   const expanded = new Set<HTMLElement>();
@@ -14,7 +14,7 @@ export function createExpansionLayout(
   let transition: gsap.core.Timeline | undefined;
   let foreground = 2;
   const measureNote = (item: HTMLElement, width: number) => {
-    const note = item.querySelector<HTMLElement>('.full-note')!;
+    const note = item.querySelector<HTMLElement>('.full-note, .full-link')!;
     const measure = note.cloneNode(true) as HTMLElement;
     measure.classList.add('note-measure');
     measure.style.width = `${width * .97}px`;
@@ -39,11 +39,14 @@ export function createExpansionLayout(
       priority: Number(item.style.zIndex) || 0,
     }));
     for (const box of boxes.filter(box => expanded.has(box.item))) {
-      const link = box.item.querySelector<HTMLAnchorElement>('.island')!;
+      const link = box.item.querySelector<HTMLElement>('.island')!;
       const restingWidth = box.width;
       const centerY = box.top + box.height / 2;
       const angle = Math.abs(parseFloat(getComputedStyle(box.item).getPropertyValue('--rotation'))) * Math.PI / 180;
-      if (link.hasAttribute('data-text')) {
+      if (link.hasAttribute('data-link')) {
+        box.width = Math.min(560, fieldWidth * .86);
+        box.height = Math.min(measureNote(box.item, box.width), innerHeight * .72);
+      } else if (link.hasAttribute('data-text')) {
         // Only widen notes that would otherwise become a tall column.
         const narrowHeight = measureNote(box.item, restingWidth);
         box.width = narrowHeight > Math.max(420, restingWidth * 1.4)
@@ -84,7 +87,7 @@ export function createExpansionLayout(
     field.style.height = `${Math.max(restingHeight, ...boxes.map(box => box.top + box.height + box.padding + 40))}px`;
   };
   items.forEach(item => {
-    const link = item.querySelector<HTMLAnchorElement>('[data-image], [data-text]');
+    const link = item.querySelector<HTMLElement>('[data-image], [data-text], [data-link]');
     if (!link) return;
     const content = link.querySelector<HTMLElement>('.expanded-content')!;
     link.setAttribute('aria-expanded', 'false');
@@ -145,12 +148,14 @@ export function createExpansionLayout(
       transition.to(link.querySelector('.water-surface'), { opacity: open ? 0 : 1, duration: duration * .5 }, 0);
     };
     link.addEventListener('click', event => {
+      if ((event.target as Element).closest('[data-preview-source]')) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       toggle();
     });
     link.addEventListener('keydown', event => {
-      if (event.key === ' ' || (event.key === 'Escape' && expanded.has(item))) {
+      if ((event.target as Element).closest('[data-preview-source]')) return;
+      if ((event.key === 'Enter' && link.hasAttribute('data-link')) || event.key === ' ' || (event.key === 'Escape' && expanded.has(item))) {
         event.preventDefault();
         toggle();
       }

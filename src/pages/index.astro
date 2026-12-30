@@ -122,6 +122,8 @@ const positions = [
           {blocks.map((image, index) => {
             const isImage = image.type === 'Image';
             const isText = image.type === 'Text';
+            const isLink = !isImage && !isText;
+            const IslandTag = isLink ? 'div' : 'a';
             const noteTitle = image.title !== 'Text' && image.title !== image.text && 140 >= image.title.length ? image.title : '';
             const [x, y, width, rotation] = positions[index % positions.length];
             const originalAspect = image.width > 0 && image.height > 0 ? image.width / image.height : 1;
@@ -132,7 +134,7 @@ const positions = [
             const size = isImage ? width * Math.max(.7, Math.min(1.2, Math.sqrt(aspect))) : 28;
             return (
               <li data-channels={[...blockChannels.get(image.arenaUrl)!].join(' ')} style={`--x:${x}%;--y:${y}%;--size:${size}%;--aspect:${aspect};--rotation:${rotation}deg;--row:${Math.floor(index / 2)};--column:${index % 2}`}>
-                <a class:list={['island', { 'reading-island': !isImage }]} href={isImage ? image.fullImage : isText ? image.arenaUrl : image.href} data-full-aspect={isImage ? originalAspect : undefined} data-image={isImage || undefined} data-text={isText || undefined} data-title={image.title} data-source={image.arenaUrl} target={!isImage && !isText ? '_blank' : undefined} rel={!isImage && !isText ? 'noopener noreferrer' : undefined} aria-label={`Open ${image.title} — ${image.channel.title}${!isImage && !isText ? ' (opens in a new tab)' : ''}`}>
+                <IslandTag class:list={['island', { 'reading-island': !isImage }]} href={isLink ? undefined : isImage ? image.fullImage : image.arenaUrl} role={isLink ? 'button' : undefined} tabindex={isLink ? 0 : undefined} data-link={isLink || undefined} data-full-aspect={isImage ? originalAspect : undefined} data-image={isImage || undefined} data-text={isText || undefined} data-title={image.title} data-source={image.arenaUrl} aria-label={`Open ${image.title} — ${image.channel.title}`}>
                   <div class="drift">
                     <svg viewBox={`0 0 400 ${svgHeight}`} role="img" aria-label={image.alt}>
                       <defs>
@@ -162,14 +164,20 @@ const positions = [
                         </g>
                       </g>
                     </svg>
-                    {(isImage || isText) && <div class="expanded-content" hidden>
-                      {isImage ? <img data-src={image.fullImage} alt={image.alt} /> : <article class="full-note">
+                    <div class="expanded-content" hidden>
+                      {isImage ? <img data-src={image.fullImage} alt={image.alt} /> : isLink ? <article class="full-link">
+                        <div class="link-domain">{image.domain}</div>
+                        {image.thumbnail && <img class="link-preview-image" src={image.thumbnail} alt="" loading="lazy" />}
+                        <h2>{image.title}</h2>
+                        {image.text && <p>{image.text}</p>}
+                        <a data-preview-source href={image.href} target="_blank" rel="noopener noreferrer">Open source ↗</a>
+                      </article> : <article class="full-note">
                         <p>{image.text || image.title}</p>
                         {noteTitle && <small>{noteTitle}</small>}
                       </article>}
-                    </div>}
+                    </div>
                   </div>
-                </a>
+                </IslandTag>
 
               </li>
             );
@@ -370,7 +378,7 @@ const positions = [
       reducedMotion.addEventListener('change', () => { enabled = !reducedMotion.matches; syncMotion(); });
       document.addEventListener('visibilitychange', syncMotion);
 
-      document.querySelectorAll<HTMLAnchorElement>('.island').forEach(island => {
+      document.querySelectorAll<HTMLElement>('.island').forEach(island => {
         const svg = island.querySelector('svg')!;
         const outline = svg.querySelector<SVGPathElement>('clipPath path')!;
         const ripple = createWaterRipple(svg, shapeMotion.get(outline)!, {
@@ -444,6 +452,13 @@ const positions = [
   .full-note { padding: 28px 32px; color: #30382c; }
   .full-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 19px/1.6 Georgia, serif; }
   .full-note small { display: block; margin-top: 18px; font: 12px/1.5 Georgia, serif; color: #656958; }
+  .expanded-content:has(.full-link) { background: #e2e8dd; overflow-y: auto; cursor: zoom-out; }
+  .full-link { padding: 24px 28px 30px; }
+  .link-domain { font: 12px/1.5 system-ui, sans-serif; color: #656958; margin-bottom: 14px; }
+  .link-preview-image { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; margin-bottom: 20px; }
+  .full-link h2 { font: 25px/1.2 Georgia, serif; margin: 0 0 16px; overflow-wrap: anywhere; }
+  .full-link p { font: 17px/1.55 Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 20px; }
+  .full-link > a { display: inline-block; font: 14px/1.5 Georgia, serif; padding: 8px 0; cursor: pointer; }
   .note-measure { position: absolute; left: -10000px; top: 0; visibility: hidden; }
   .field > li.is-expanded { z-index: 2; }
   .is-expanded .island svg { overflow: visible; }
